@@ -1,0 +1,1630 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NetShield Enterprise 3D | โมเดล 3D อุปกรณ์เครือข่ายและความปลอดภัยองค์กร</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Prompt & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- Three.js & OrbitControls (r128 compatible) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Prompt', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        cyber: {
+                            950: '#030712',
+                            900: '#091124',
+                            800: '#0f1c38',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #030712;
+            color: #e2e8f0;
+            user-select: none;
+        }
+
+        #canvas-3d-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+            cursor: grab;
+        }
+        #canvas-3d-container:active {
+            cursor: grabbing;
+        }
+
+        /* Glassmorphism HUD Panels */
+        .hud-panel {
+            background: rgba(9, 17, 36, 0.78);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(56, 189, 248, 0.22);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.65);
+        }
+
+        /* Custom Thin Scrollbar */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(3, 7, 18, 0.5);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(6, 182, 212, 0.4);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(6, 182, 212, 0.8);
+        }
+
+        /* Floating 3D HTML Labels */
+        .node-label-3d {
+            position: absolute;
+            transform: translate(-50%, -100%);
+            pointer-events: none;
+            transition: opacity 0.2s, transform 0.1s ease-out;
+            z-index: 5;
+        }
+    </style>
+</head>
+<body class="font-sans antialiased">
+
+    <!-- Fullscreen 3D Canvas Container -->
+    <div id="canvas-3d-container"></div>
+
+    <!-- Floating 3D Device Labels Overlay -->
+    <div id="labels-3d-overlay" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+    <!-- TOP BAR HUD -->
+    <header class="fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <!-- Brand & Global Status -->
+        <div class="hud-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 pointer-events-auto">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-700 flex items-center justify-center shadow-lg shadow-cyan-500/30 shrink-0">
+                <i class="fa-solid fa-cube text-white text-lg"></i>
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="text-sm sm:text-base font-bold bg-gradient-to-r from-cyan-400 to-emerald-400 bg-clip-text text-transparent">
+                        NetShield Enterprise 3D
+                    </h1>
+                    <span id="top-status-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-bold">
+                        SECURE
+                    </span>
+                </div>
+                <p class="text-[11px] text-slate-400 hidden sm:block">ลากเมาส์เพื่อหมุน 360° • เลื่อนลูกกลิ้งเพื่อซูม • คลิกที่อุปกรณ์ 3D เพื่อตรวจสอบ</p>
+            </div>
+        </div>
+
+        <!-- Camera Presets & Tools -->
+        <div class="hud-panel rounded-2xl p-1.5 flex flex-wrap items-center gap-1 pointer-events-auto text-xs">
+            <button onclick="setCameraPreset('overview')" class="px-2.5 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/30 transition flex items-center gap-1.5 cursor-pointer" title="มุมมองภาพรวมทั้งหมด">
+                <i class="fa-solid fa-expand"></i>
+                <span class="hidden md:inline">ภาพรวม</span>
+            </button>
+            <button onclick="setCameraPreset('firewall')" class="px-2.5 py-1.5 rounded-xl hover:bg-slate-800 text-slate-300 transition flex items-center gap-1.5 cursor-pointer" title="ซูมดู Firewall & Switch">
+                <i class="fa-solid fa-shield-halved text-emerald-400"></i>
+                <span class="hidden md:inline">Firewall & Switch</span>
+            </button>
+            <button onclick="setCameraPreset('storage')" class="px-2.5 py-1.5 rounded-xl hover:bg-slate-800 text-slate-300 transition flex items-center gap-1.5 cursor-pointer" title="ซูมดูตู้เซิร์ฟเวอร์เก็บข้อมูลองค์กร">
+                <i class="fa-solid fa-server text-cyan-400"></i>
+                <span class="hidden md:inline">Storage Server</span>
+            </button>
+            <button onclick="setCameraPreset('top')" class="px-2.5 py-1.5 rounded-xl hover:bg-slate-800 text-slate-300 transition flex items-center gap-1.5 cursor-pointer" title="มุมมองจากด้านบน (Top View)">
+                <i class="fa-solid fa-arrows-to-dot text-indigo-400"></i>
+                <span class="hidden lg:inline">มุมบน</span>
+            </button>
+
+            <div class="h-5 w-px bg-slate-700 mx-0.5"></div>
+
+            <!-- Auto Rotate Toggle -->
+            <button id="btn-autorotate" onclick="toggleAutoRotate()" class="px-2.5 py-1.5 rounded-xl hover:bg-slate-800 text-slate-300 transition flex items-center gap-1.5 cursor-pointer" title="เปิด/ปิดการหมุนกล้องอัตโนมัติ">
+                <i class="fa-solid fa-rotate"></i>
+                <span class="hidden sm:inline">หมุนอัตโนมัติ</span>
+            </button>
+
+            <!-- Download HTML -->
+            <button onclick="downloadSelfHTML()" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-medium shadow transition flex items-center gap-1.5 cursor-pointer" title="ดาวน์โหลดไฟล์เว็บไซต์นี้ไว้ใช้งานออฟไลน์">
+                <i class="fa-solid fa-download"></i>
+                <span class="hidden sm:inline">บันทึก HTML</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- LEFT HUD PANEL: Simulation Controls -->
+    <aside id="left-hud" class="fixed top-20 left-3 z-20 w-72 sm:w-80 max-h-[calc(100vh-14.5rem)] overflow-y-auto hud-panel rounded-2xl p-4 space-y-4 transition-transform duration-300">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-2">
+                <i class="fa-solid fa-satellite-dish"></i> จำลองการไหลของข้อมูล 3D
+            </h2>
+            <span class="text-[10px] font-mono text-slate-400">LIVE SIM</span>
+        </div>
+
+        <!-- Traffic Simulation Buttons -->
+        <div class="space-y-2">
+            <!-- 1. Normal HTTPS -->
+            <button onclick="trigger3DSimulation('normal')" class="w-full group rounded-xl bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-500/40 p-2.5 text-left transition active:scale-95 cursor-pointer flex items-center gap-3">
+                <div class="w-9 h-9 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                    <i class="fa-solid fa-lock"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-emerald-300 group-hover:text-white">ส่งข้อมูลปกติ (HTTPS)</span>
+                        <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">:443</span>
+                    </div>
+                    <p class="text-[10px] text-slate-400 truncate mt-0.5">วิ่งผ่าน Firewall เข้า Storage Server</p>
+                </div>
+            </button>
+
+            <!-- 2. DDoS Attack -->
+            <button onclick="trigger3DSimulation('ddos')" class="w-full group rounded-xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/40 p-2.5 text-left transition active:scale-95 cursor-pointer flex items-center gap-3">
+                <div class="w-9 h-9 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                    <i class="fa-solid fa-burst"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-rose-300 group-hover:text-white">โจมตี DDoS / Port Scan</span>
+                        <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300">FLOOD</span>
+                    </div>
+                    <p class="text-[10px] text-slate-400 truncate mt-0.5">ปะทะเกราะ 3D Firewall แตกกระจาย</p>
+                </div>
+            </button>
+
+            <!-- 3. SQLi / Malware -->
+            <button onclick="trigger3DSimulation('malware')" class="w-full group rounded-xl bg-amber-950/50 hover:bg-amber-900/60 border border-amber-500/40 p-2.5 text-left transition active:scale-95 cursor-pointer flex items-center gap-3">
+                <div class="w-9 h-9 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                    <i class="fa-solid fa-bug"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-amber-300 group-hover:text-white">SQL Injection / Malware</span>
+                        <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">EXPLOIT</span>
+                    </div>
+                    <p class="text-[10px] text-slate-400 truncate mt-0.5">เจาะฐานข้อมูล Storage Server</p>
+                </div>
+            </button>
+        </div>
+
+        <!-- Defense System Toggles -->
+        <div class="pt-2 border-t border-slate-800 space-y-2.5">
+            <div class="text-[11px] font-semibold text-slate-400 flex items-center gap-1.5">
+                <i class="fa-solid fa-sliders text-cyan-400"></i> ระบบป้องกันความปลอดภัย
+            </div>
+
+            <!-- Firewall Toggle -->
+            <div class="flex items-center justify-between bg-cyber-950/70 px-3 py-2 rounded-xl border border-slate-800/80">
+                <div>
+                    <div class="text-xs font-medium text-slate-200">NGFW & เกราะพลังงาน 3D</div>
+                    <div class="text-[10px] text-slate-400">กรองแพ็กเก็ต & IPS อัตโนมัติ</div>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" id="toggle-firewall" checked onchange="update3DDefenseState()" class="sr-only peer">
+                    <div class="w-10 h-5 bg-slate-700 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+                </label>
+            </div>
+
+            <!-- AES-256 Toggle -->
+            <div class="flex items-center justify-between bg-cyber-950/70 px-3 py-2 rounded-xl border border-slate-800/80">
+                <div>
+                    <div class="text-xs font-medium text-slate-200">AES-256 Storage Encryption</div>
+                    <div class="text-[10px] text-slate-400">เข้ารหัสข้อมูลบนเซิร์ฟเวอร์องค์กร</div>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" id="toggle-encryption" checked onchange="update3DDefenseState()" class="sr-only peer">
+                    <div class="w-10 h-5 bg-slate-700 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-cyan-500"></div>
+                </label>
+            </div>
+        </div>
+
+        <!-- Mini Stats Counter -->
+        <div class="grid grid-cols-3 gap-1.5 pt-1 text-center font-mono">
+            <div class="bg-cyber-950/80 rounded-lg p-1.5 border border-slate-800">
+                <div class="text-[9px] text-slate-400">VALID</div>
+                <div id="stat-allowed" class="text-xs font-bold text-emerald-400">0</div>
+            </div>
+            <div class="bg-cyber-950/80 rounded-lg p-1.5 border border-slate-800">
+                <div class="text-[9px] text-slate-400">BLOCKED</div>
+                <div id="stat-blocked" class="text-xs font-bold text-amber-400">0</div>
+            </div>
+            <div class="bg-cyber-950/80 rounded-lg p-1.5 border border-slate-800">
+                <div class="text-[9px] text-slate-400">BREACH</div>
+                <div id="stat-breached" class="text-xs font-bold text-rose-500">0</div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- RIGHT HUD PANEL: 3D Device & Enterprise Storage Inspector -->
+    <aside id="right-hud" class="fixed top-20 right-3 z-20 w-72 sm:w-80 max-h-[calc(100vh-14.5rem)] overflow-y-auto hud-panel rounded-2xl p-4 space-y-3 hidden md:block">
+        <!-- Tab Switcher -->
+        <div class="grid grid-cols-2 gap-1 bg-cyber-950/80 p-1 rounded-xl border border-slate-800 text-xs">
+            <button id="tab-btn-device" onclick="switchRightTab('device')" class="py-1.5 px-2 rounded-lg bg-cyan-500/20 text-cyan-300 font-semibold transition cursor-pointer">
+                <i class="fa-solid fa-microchip mr-1"></i>อุปกรณ์ 3D
+            </button>
+            <button id="tab-btn-storage" onclick="switchRightTab('storage')" class="py-1.5 px-2 rounded-lg text-slate-400 hover:text-white transition cursor-pointer">
+                <i class="fa-solid fa-database mr-1"></i>Storage Server
+            </button>
+        </div>
+
+        <!-- TAB 1: Selected 3D Device Inspector -->
+        <div id="tab-content-device" class="space-y-3">
+            <div class="flex items-start gap-3 bg-cyber-950/70 p-3 rounded-xl border border-slate-800">
+                <div id="dev-icon-box" class="w-10 h-10 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center text-lg shrink-0">
+                    <i class="fa-solid fa-server"></i>
+                </div>
+                <div>
+                    <span id="dev-zone-tag" class="text-[9px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800/60">MISSION CRITICAL</span>
+                    <h3 id="dev-title" class="text-sm font-bold text-white mt-1">Enterprise Storage Server</h3>
+                </div>
+            </div>
+
+            <p id="dev-desc" class="text-xs text-slate-300 leading-relaxed bg-cyber-950/50 p-3 rounded-xl border border-slate-800/60">
+                ตู้แร็คขนาด 42U ศูนย์กลางจัดเก็บข้อมูลองค์กร (SAN/NAS) ติดตั้งระบบดิสก์สำรอง RAID-10 พัดลมระบายความร้อนความเร็วสูง และการเข้ารหัสข้อมูล AES-256-GCM
+            </p>
+
+            <!-- Hardware Specs -->
+            <div class="space-y-1.5">
+                <div class="text-[11px] font-semibold text-slate-400">สเปกฮาร์ดแวร์และพอร์ตเชื่อมต่อ</div>
+                <div id="dev-specs-list" class="space-y-1 text-[11px] font-mono">
+                    <div class="flex justify-between bg-cyber-950/80 px-2.5 py-1.5 rounded-lg border border-slate-800/80">
+                        <span class="text-slate-400">IP Address:</span>
+                        <span class="text-cyan-300">10.99.0.10 (VLAN 99)</span>
+                    </div>
+                    <div class="flex justify-between bg-cyber-950/80 px-2.5 py-1.5 rounded-lg border border-slate-800/80">
+                        <span class="text-slate-400">Interface:</span>
+                        <span class="text-emerald-400">Dual 25GbE Fiber SFP28</span>
+                    </div>
+                    <div class="flex justify-between bg-cyber-950/80 px-2.5 py-1.5 rounded-lg border border-slate-800/80">
+                        <span class="text-slate-400">Security:</span>
+                        <span class="text-amber-300">RBAC + AES-256 + RAID-10</span>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="focusSelectedDevice()" class="w-full py-2 rounded-xl bg-cyan-600/30 hover:bg-cyan-600/50 border border-cyan-500/40 text-cyan-200 text-xs font-medium transition cursor-pointer flex items-center justify-center gap-2">
+                <i class="fa-solid fa-crosshairs"></i> ซูมกล้องไปที่อุปกรณ์นี้
+            </button>
+        </div>
+
+        <!-- TAB 2: Enterprise Storage Server Details -->
+        <div id="tab-content-storage" class="space-y-3 hidden">
+            <div class="flex items-center justify-between bg-cyber-950/80 p-2.5 rounded-xl border border-slate-800">
+                <div>
+                    <div class="text-xs font-bold text-white">ENT-SAN-CORE01</div>
+                    <div class="text-[10px] font-mono text-slate-400">42U Rack • RAID-10 Healthy</div>
+                </div>
+                <span id="storage-panel-status" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+                    PROTECTED
+                </span>
+            </div>
+
+            <!-- Storage & Load Bars -->
+            <div class="bg-cyber-950/70 p-3 rounded-xl border border-slate-800 space-y-2.5 text-[11px]">
+                <div>
+                    <div class="flex justify-between mb-1">
+                        <span class="text-slate-400">NVMe Storage Pool</span>
+                        <span class="font-mono text-cyan-300">68.4 / 100 TB</span>
+                    </div>
+                    <div class="w-full bg-slate-800 rounded-full h-1.5">
+                        <div class="bg-cyan-400 h-1.5 rounded-full" style="width: 68.4%"></div>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex justify-between mb-1">
+                        <span class="text-slate-400">Server I/O & Fan RPM</span>
+                        <span id="storage-io-text" class="font-mono text-emerald-400">24% (4,200 RPM)</span>
+                    </div>
+                    <div class="w-full bg-slate-800 rounded-full h-1.5">
+                        <div id="storage-io-bar" class="bg-emerald-500 h-1.5 rounded-full transition-all duration-300" style="width: 24%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Data Vault Files -->
+            <div class="space-y-1.5">
+                <div class="text-[11px] font-semibold text-slate-400 flex items-center justify-between">
+                    <span><i class="fa-solid fa-vault text-cyan-400 mr-1"></i>คลังข้อมูลองค์กร (Data Vault)</span>
+                    <span id="vault-enc-label" class="text-[10px] font-mono text-cyan-400">AES-256</span>
+                </div>
+                <div class="bg-cyber-950/90 p-2 rounded-lg border border-slate-800 flex items-center justify-between text-[11px]">
+                    <span class="text-slate-200 truncate"><i class="fa-solid fa-database text-cyan-400 mr-1.5"></i>Customer_PII.db</span>
+                    <span class="vault-lock-icon text-emerald-400"><i class="fa-solid fa-lock"></i></span>
+                </div>
+                <div class="bg-cyber-950/90 p-2 rounded-lg border border-slate-800 flex items-center justify-between text-[11px]">
+                    <span class="text-slate-200 truncate"><i class="fa-solid fa-file-invoice-dollar text-emerald-400 mr-1.5"></i>Financial_2026.enc</span>
+                    <span class="vault-lock-icon text-emerald-400"><i class="fa-solid fa-lock"></i></span>
+                </div>
+                <div class="bg-cyber-950/90 p-2 rounded-lg border border-slate-800 flex items-center justify-between text-[11px]">
+                    <span class="text-slate-200 truncate"><i class="fa-solid fa-microchip text-indigo-400 mr-1.5"></i>R&D_Patents.iso</span>
+                    <span class="vault-lock-icon text-emerald-400"><i class="fa-solid fa-lock"></i></span>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- BOTTOM HUD PANEL: Live SIEM Security Logs -->
+    <section class="fixed bottom-3 left-3 right-3 z-20 hud-panel rounded-2xl overflow-hidden">
+        <div class="px-4 py-1.5 bg-cyber-950/90 border-b border-slate-800/80 flex items-center justify-between">
+            <div class="flex items-center gap-2 font-mono text-[11px] font-bold text-slate-200">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                <span>SIEM LIVE 3D TELEMETRY & SECURITY LOGS</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="clearLogs()" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer">
+                    ล้าง Log
+                </button>
+            </div>
+        </div>
+        <div id="log-console" class="px-4 py-2 h-24 overflow-y-auto font-mono text-[11px] space-y-1 bg-[#02050c]/90">
+            <div class="flex items-center gap-2 text-slate-300">
+                <span class="text-slate-500">[3D ENGINE]</span>
+                <span class="px-1.5 py-0.2 rounded bg-cyan-950 text-cyan-400 font-bold text-[10px]">READY</span>
+                <span>สร้างโมเดล 3D อุปกรณ์เครือข่ายและตู้เซิร์ฟเวอร์องค์กรสำเร็จ — ใช้เมาส์ลากเพื่อหมุนดูรอบๆ 360° ได้ทันที</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- Toast Notification -->
+    <div id="toast-box" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 transform -translate-y-24 opacity-0 transition-all duration-300 hud-panel px-4 py-2.5 rounded-xl flex items-center gap-2.5 text-xs font-medium shadow-2xl pointer-events-none">
+        <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400 text-base"></i>
+        <span id="toast-msg">พร้อมใช้งาน</span>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- THREE.JS 3D SCENE, MODELS, ANIMATION & INTERACTION ENGINE             -->
+    <!-- ===================================================================== -->
+    <script>
+        // -------------------------------------------------------------------
+        // 1. GLOBAL STATE & DEVICE METADATA
+        // -------------------------------------------------------------------
+        const appState = {
+            firewallEnabled: true,
+            encryptionEnabled: true,
+            selectedDeviceKey: 'storage',
+            stats: { allowed: 0, blocked: 0, breached: 0 },
+            isBreached: false
+        };
+
+        const deviceCatalog = {
+            internet: {
+                name: "1. Internet / Cloud Gateway",
+                shortLabel: "Internet / WAN",
+                zone: "UNTRUSTED WAN",
+                icon: "fa-globe",
+                pos: new THREE.Vector3(-12, 1.8, 0),
+                cameraOffset: new THREE.Vector3(-12, 6, 9),
+                desc: "เครือข่ายภายนอกองค์กร (WAN) เป็นจุดเริ่มต้นของการรับ-ส่งข้อมูลจากผู้ใช้งานระยะไกล รวมถึงทราฟฟิกการโจมตีทางไซเบอร์จากภายนอก",
+                specs: [
+                    { k: "Gateway IP", v: "0.0.0.0/0 (Public WAN)" },
+                    { k: "Protocols", v: "HTTPS/TLS 1.3, IPsec VPN" },
+                    { k: "Threat Level", v: "High Exposure (Untrusted)" }
+                ]
+            },
+            router: {
+                name: "2. Enterprise Edge Router (1U)",
+                shortLabel: "Edge Router",
+                zone: "PERIMETER ROUTING",
+                icon: "fa-route",
+                pos: new THREE.Vector3(-6.5, 1.2, 0),
+                cameraOffset: new THREE.Vector3(-6.5, 4.5, 7),
+                desc: "เราเตอร์ขอบเขตองค์กร ทำหน้าที่จัดเส้นทาง IP (BGP/OSPF) แปลงที่อยู่ NAT และกรองแพ็กเก็ตเบื้องต้นด้วย Access Control List (ACL)",
+                specs: [
+                    { k: "WAN / LAN IP", v: "203.0.113.1 / 10.0.0.1" },
+                    { k: "Throughput", v: "40 Gbps Full-Duplex" },
+                    { k: "Features", v: "BGP Routing, NAT, Anti-Spoofing" }
+                ]
+            },
+            firewall: {
+                name: "3. Next-Gen Firewall & IDS/IPS",
+                shortLabel: "NGFW & IPS",
+                zone: "SECURITY SHIELD",
+                icon: "fa-shield-halved",
+                pos: new THREE.Vector3(-1.2, 1.4, 0),
+                cameraOffset: new THREE.Vector3(-1.2, 5, 7.5),
+                desc: "ปราการป้องกันหลักขององค์กร ตรวจสอบข้อมูลเชิงลึก (Deep Packet Inspection) พร้อมเกราะป้องกันการบุกรุก IDS/IPS สกัดกั้น DDoS และมัลแวร์แบบเรียลไทม์",
+                specs: [
+                    { k: "Inspection", v: "Layer 7 DPI + SSL Decrypt" },
+                    { k: "IPS Engine", v: "Zero-Day & SQLi Signature" },
+                    { k: "Defense Mode", v: "Active Inline Prevention" }
+                ]
+            },
+            switch: {
+                name: "4. Core Layer-3 Switch (24-Port)",
+                shortLabel: "Core L3 Switch",
+                zone: "INTERNAL BACKBONE",
+                icon: "fa-sitemap",
+                pos: new THREE.Vector3(4.2, 1.2, 0),
+                cameraOffset: new THREE.Vector3(4.2, 4.8, 7.5),
+                desc: "สวิตช์หลักความเร็วสูงระดับแกนกลางองค์กร แบ่งแยกเครือข่ายย่อยด้วย VLAN Segmentation เพื่อแยกโซน DMZ ออกจากโซนเซิร์ฟเวอร์ข้อมูลสำคัญ",
+                specs: [
+                    { k: "Ports", v: "24x 10GbE + 4x 100GbE QSFP28" },
+                    { k: "VLANs", v: "VLAN 10 (DMZ), VLAN 99 (SAN)" },
+                    { k: "Switching", v: "480 Gbps Non-Blocking" }
+                ]
+            },
+            dmz: {
+                name: "5. DMZ Web & VPN Server Rack",
+                shortLabel: "DMZ Zone",
+                zone: "ISOLATED DMZ (VLAN 10)",
+                icon: "fa-network-wired",
+                pos: new THREE.Vector3(4.2, 1.5, 6.2),
+                cameraOffset: new THREE.Vector3(8.5, 5, 11),
+                desc: "โซนกันชน (Demilitarized Zone) สำหรับวาง Web Proxy, Mail Gateway และ VPN Concentrator แยกขาดจากเครือข่ายฐานข้อมูลภายในเพื่อความปลอดภัยสูงสุด",
+                specs: [
+                    { k: "Subnet", v: "172.16.10.0/24 (VLAN 10)" },
+                    { k: "Services", v: "Reverse Proxy, IPsec VPN" },
+                    { k: "Isolation", v: "Strict Firewall Policy" }
+                ]
+            },
+            storage: {
+                name: "6. Enterprise Storage Server (42U)",
+                shortLabel: "Storage Server",
+                zone: "SECURE DATA VAULT",
+                icon: "fa-server",
+                pos: new THREE.Vector3(10.2, 2.4, -1.5),
+                cameraOffset: new THREE.Vector3(14.5, 5.5, 7.5),
+                desc: "ตู้เซิร์ฟเวอร์เก็บข้อมูลศูนย์กลางองค์กรขนาด 42U ติดตั้งระบบดิสก์สำรอง RAID-10 พัดลมระบายความร้อนความเร็วสูง และการเข้ารหัสข้อมูลระดับ AES-256-GCM",
+                specs: [
+                    { k: "Host / IP", v: "ENT-SAN-CORE01 (10.99.0.10)" },
+                    { k: "Storage Array", v: "100 TB NVMe RAID-10" },
+                    { k: "Encryption", v: "AES-256-GCM + RBAC Lock" }
+                ]
+            }
+        };
+
+        // -------------------------------------------------------------------
+        // 2. THREE.JS SCENE, CAMERA, RENDERER & LIGHTING SETUP
+        // -------------------------------------------------------------------
+        const container = document.getElementById('canvas-3d-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x030712);
+        scene.fog = new THREE.FogExp2(0x030712, 0.022);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 150);
+        camera.position.set(0, 11, 21);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        // OrbitControls for 360-degree rotation, zoom & pan
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.maxPolarAngle = Math.PI / 2 - 0.04; // Prevent going under floor
+        controls.minDistance = 4;
+        controls.maxDistance = 42;
+        controls.target.set(0, 1.5, 0.5);
+
+        // Lighting Setup
+        const ambientLight = new THREE.AmbientLight(0x38bdf8, 0.55);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+        dirLight.position.set(12, 22, 15);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        scene.add(dirLight);
+
+        const cyanRimLight = new THREE.PointLight(0x06b6d4, 1.5, 35);
+        cyanRimLight.position.set(-10, 8, -8);
+        scene.add(cyanRimLight);
+
+        const emeraldAccentLight = new THREE.PointLight(0x10b981, 1.2, 30);
+        emeraldAccentLight.position.set(10, 7, 8);
+        scene.add(emeraldAccentLight);
+
+        // -------------------------------------------------------------------
+        // 3. BUILD CYBER DATA CENTER ENVIRONMENT (FLOOR & GRID)
+        // -------------------------------------------------------------------
+        const floorGeo = new THREE.PlaneGeometry(80, 80);
+        const floorMat = new THREE.MeshStandardMaterial({
+            color: 0x050b18,
+            roughness: 0.35,
+            metalness: 0.7
+        });
+        const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+        floorMesh.rotation.x = -Math.PI / 2;
+        floorMesh.receiveShadow = true;
+        scene.add(floorMesh);
+
+        const gridHelper = new THREE.GridHelper(60, 60, 0x06b6d4, 0x0f1c38);
+        gridHelper.position.y = 0.01;
+        gridHelper.material.opacity = 0.45;
+        gridHelper.material.transparent = true;
+        scene.add(gridHelper);
+
+        // Helper: Create glowing base pedestal under each device
+        function createPedestal(x, z, radius, colorHex) {
+            const group = new THREE.Group();
+            group.position.set(x, 0.05, z);
+
+            const baseGeo = new THREE.CylinderGeometry(radius, radius * 1.12, 0.12, 32);
+            const baseMat = new THREE.MeshStandardMaterial({
+                color: 0x0f172a,
+                metalness: 0.8,
+                roughness: 0.3
+            });
+            const base = new THREE.Mesh(baseGeo, baseMat);
+            base.receiveShadow = true;
+            group.add(base);
+
+            const ringGeo = new THREE.RingGeometry(radius * 0.92, radius * 1.02, 32);
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: colorHex,
+                side: THREE.DoubleSide
+            });
+            const ring = new THREE.Mesh(ringGeo, ringMat);
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.07;
+            group.add(ring);
+
+            scene.add(group);
+            return ring;
+        }
+
+        // -------------------------------------------------------------------
+        // 4. BUILD DETAILED 3D NETWORK & SERVER MODELS
+        // -------------------------------------------------------------------
+        const clickableObjects = [];
+        const animatedParts = {
+            internetCore: null,
+            internetRing1: null,
+            internetRing2: null,
+            firewallShield: null,
+            firewallWireframe: null,
+            storageFans: [],
+            storageBeacon: null,
+            storageBeaconLight: null,
+            switchLeds: [],
+            selectionRing: null
+        };
+
+        // Shared Materials
+        const darkChassisMat = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.75, roughness: 0.25 });
+        const brushedMetalMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.2 });
+
+        // --- MODEL 1: INTERNET / CLOUD GATEWAY ---
+        function buildInternetModel() {
+            const key = 'internet';
+            const pos = deviceCatalog[key].pos;
+            createPedestal(pos.x, pos.z, 1.5, 0x38bdf8);
+
+            const group = new THREE.Group();
+            group.position.copy(pos);
+
+            // Inner glowing core
+            const coreGeo = new THREE.IcosahedronGeometry(0.85, 2);
+            const coreMat = new THREE.MeshStandardMaterial({
+                color: 0x0284c7,
+                emissive: 0x0ea5e9,
+                emissiveIntensity: 0.8,
+                wireframe: true
+            });
+            const core = new THREE.Mesh(coreGeo, coreMat);
+            group.add(core);
+            animatedParts.internetCore = core;
+
+            // Solid inner sphere
+            const innerSphere = new THREE.Mesh(
+                new THREE.SphereGeometry(0.55, 24, 24),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+            );
+            group.add(innerSphere);
+
+            // Orbital Rings
+            const ringGeo = new THREE.TorusGeometry(1.25, 0.03, 16, 64);
+            const ringMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc });
+            const ring1 = new THREE.Mesh(ringGeo, ringMat);
+            ring1.rotation.x = Math.PI / 3;
+            group.add(ring1);
+            animatedParts.internetRing1 = ring1;
+
+            const ring2 = new THREE.Mesh(ringGeo, ringMat);
+            ring2.rotation.y = Math.PI / 3;
+            group.add(ring2);
+            animatedParts.internetRing2 = ring2;
+
+            // Invisible Hitbox for easy clicking
+            const hitbox = new THREE.Mesh(
+                new THREE.SphereGeometry(1.5, 16, 16),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            hitbox.userData.deviceKey = key;
+            group.add(hitbox);
+            clickableObjects.push(hitbox);
+
+            scene.add(group);
+        }
+
+        // --- MODEL 2: EDGE ROUTER (1U RACKMOUNT + ANTENNAS/PORTS) ---
+        function buildEdgeRouterModel() {
+            const key = 'router';
+            const pos = deviceCatalog[key].pos;
+            createPedestal(pos.x, pos.z, 1.6, 0x06b6d4);
+
+            const group = new THREE.Group();
+            group.position.copy(pos);
+
+            // Stand pillar
+            const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.4, 0.9, 16), darkChassisMat);
+            stand.position.y = -0.65;
+            group.add(stand);
+
+            // Main Router Body
+            const body = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.55, 1.5), brushedMetalMat);
+            body.castShadow = true;
+            group.add(body);
+
+            // Front Cyan Bezel
+            const front = new THREE.Mesh(
+                new THREE.BoxGeometry(2.3, 0.42, 0.05),
+                new THREE.MeshStandardMaterial({ color: 0x091124, metalness: 0.6, roughness: 0.4 })
+            );
+            front.position.z = 0.76;
+            group.add(front);
+
+            // WAN/LAN Ports & Status LEDs
+            for (let i = 0; i < 6; i++) {
+                const port = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.22, 0.16, 0.06),
+                    new THREE.MeshBasicMaterial({ color: i < 2 ? 0xf59e0b : 0x06b6d4 })
+                );
+                port.position.set(-0.75 + i * 0.3, -0.04, 0.78);
+                group.add(port);
+
+                const led = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.035, 8, 8),
+                    new THREE.MeshBasicMaterial({ color: 0x10b981 })
+                );
+                led.position.set(-0.75 + i * 0.3, 0.12, 0.79);
+                group.add(led);
+            }
+
+            // Dual High-Gain Routing Transceivers
+            [-0.9, 0.9].forEach(xOff => {
+                const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.9, 12), darkChassisMat);
+                ant.position.set(xOff, 0.65, -0.5);
+                group.add(ant);
+            });
+
+            const hitbox = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.6, 1.8), new THREE.MeshBasicMaterial({ visible: false }));
+            hitbox.userData.deviceKey = key;
+            group.add(hitbox);
+            clickableObjects.push(hitbox);
+
+            scene.add(group);
+        }
+
+        // --- MODEL 3: NEXT-GEN FIREWALL & IDS/IPS + 3D ENERGY SHIELD ---
+        function buildFirewallModel() {
+            const key = 'firewall';
+            const pos = deviceCatalog[key].pos;
+            createPedestal(pos.x, pos.z, 1.9, 0x10b981);
+
+            const group = new THREE.Group();
+            group.position.copy(pos);
+
+            // Stand
+            const stand = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.0, 0.6), darkChassisMat);
+            stand.position.y = -0.8;
+            group.add(stand);
+
+            // Heavy-Duty Security Appliance Chassis (2U)
+            const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.85, 1.6), darkChassisMat);
+            chassis.castShadow = true;
+            group.add(chassis);
+
+            // Glowing Crimson/Emerald Firewall Core Bar on front
+            const bar = new THREE.Mesh(
+                new THREE.BoxGeometry(2.1, 0.14, 0.08),
+                new THREE.MeshBasicMaterial({ color: 0x10b981 })
+            );
+            bar.position.set(0, 0.15, 0.81);
+            group.add(bar);
+
+            // 3D Protective Energy Shield Dome (Toggled by Firewall Switch)
+            const shieldGeo = new THREE.SphereGeometry(2.05, 28, 20);
+            const shieldMat = new THREE.MeshPhysicalMaterial({
+                color: 0x10b981,
+                emissive: 0x059669,
+                emissiveIntensity: 0.35,
+                transparent: true,
+                opacity: 0.22,
+                roughness: 0.1,
+                metalness: 0.1,
+                side: THREE.DoubleSide
+            });
+            const shieldMesh = new THREE.Mesh(shieldGeo, shieldMat);
+            group.add(shieldMesh);
+            animatedParts.firewallShield = shieldMesh;
+
+            // Hexagonal Wireframe Overlay on Shield
+            const wireGeo = new THREE.IcosahedronGeometry(2.08, 1);
+            const wireMat = new THREE.MeshBasicMaterial({
+                color: 0x34d399,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.35
+            });
+            const wireMesh = new THREE.Mesh(wireGeo, wireMat);
+            group.add(wireMesh);
+            animatedParts.firewallWireframe = wireMesh;
+
+            const hitbox = new THREE.Mesh(new THREE.SphereGeometry(2.1, 16, 16), new THREE.MeshBasicMaterial({ visible: false }));
+            hitbox.userData.deviceKey = key;
+            group.add(hitbox);
+            clickableObjects.push(hitbox);
+
+            scene.add(group);
+        }
+
+        // --- MODEL 4: CORE LAYER-3 SWITCH (24-PORT) ---
+        function buildCoreSwitchModel() {
+            const key = 'switch';
+            const pos = deviceCatalog[key].pos;
+            createPedestal(pos.x, pos.z, 1.7, 0x6366f1);
+
+            const group = new THREE.Group();
+            group.position.copy(pos);
+
+            const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 0.9, 16), darkChassisMat);
+            stand.position.y = -0.65;
+            group.add(stand);
+
+            // 2U Switch Body
+            const body = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.7, 1.6), brushedMetalMat);
+            body.castShadow = true;
+            group.add(body);
+
+            // 2 Rows of 12 RJ45 / SFP+ Ports
+            for (let row = 0; row < 2; row++) {
+                for (let col = 0; col < 12; col++) {
+                    const port = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.15, 0.14, 0.06),
+                        new THREE.MeshBasicMaterial({ color: col >= 10 ? 0x06b6d4 : 0x6366f1 })
+                    );
+                    port.position.set(-1.05 + col * 0.19, row === 0 ? 0.12 : -0.12, 0.81);
+                    group.add(port);
+
+                    // Blinking Activity LED
+                    const led = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.05, 0.05, 0.07),
+                        new THREE.MeshBasicMaterial({ color: 0x10b981 })
+                    );
+                    led.position.set(-1.05 + col * 0.19, row === 0 ? 0.23 : -0.23, 0.81);
+                    group.add(led);
+                    animatedParts.switchLeds.push(led);
+                }
+            }
+
+            const hitbox = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.6, 1.8), new THREE.MeshBasicMaterial({ visible: false }));
+            hitbox.userData.deviceKey = key;
+            group.add(hitbox);
+            clickableObjects.push(hitbox);
+
+            scene.add(group);
+        }
+
+        // --- MODEL 5: DMZ ZONE SERVER RACK ---
+        function buildDmzServerModel() {
+            const key = 'dmz';
+            const pos = deviceCatalog[key].pos;
+            createPedestal(pos.x, pos.z, 1.6, 0xf59e0b);
+
+            const group = new THREE.Group();
+            group.position.copy(pos);
+
+            // Mid-size Rack Frame
+            const cabinet = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.7, 1.8), darkChassisMat);
+            cabinet.castShadow = true;
+            group.add(cabinet);
+
+            // Amber DMZ Trim Bars
+            [-0.98, 0.98].forEach(xOff => {
+                const strip = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.06, 2.6, 0.06),
+                    new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+                );
+                strip.position.set(xOff, 0, 0.91);
+                group.add(strip);
+            });
+
+            // 4 Server Blades inside DMZ Rack
+            for (let i = 0; i < 4; i++) {
+                const yPos = -0.85 + i * 0.58;
+                const blade = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.42, 0.08), brushedMetalMat);
+                blade.position.set(0, yPos, 0.9);
+                group.add(blade);
+
+                const led = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.4, 0.08, 0.1),
+                    new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+                );
+                led.position.set(-0.55, yPos, 0.91);
+                group.add(led);
+            }
+
+            const hitbox = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.9, 2.0), new THREE.MeshBasicMaterial({ visible: false }));
+            hitbox.userData.deviceKey = key;
+            group.add(hitbox);
+            clickableObjects.push(hitbox);
+
+            scene.add(group);
+        }
+
+        // --- MODEL 6: ENTERPRISE STORAGE SERVER RACK (42U GLASS CABINET + FANS + RAID BAYS) ---
+        function buildEnterpriseStorageModel() {
+            const key = 'storage';
+            const pos = deviceCatalog[key].pos;
+            createPedestal(pos.x, pos.z, 2.2, 0x06b6d4);
+
+            const group = new THREE.Group();
+            group.position.copy(pos);
+
+            // Main Outer Frame (42U Tall Cabinet)
+            const backWall = new THREE.Mesh(new THREE.BoxGeometry(2.5, 4.5, 0.2), darkChassisMat);
+            backWall.position.z = -1.05;
+            backWall.castShadow = true;
+            group.add(backWall);
+
+            // Side Pillars
+            [[-1.2, -1.0], [1.2, -1.0], [-1.2, 1.0], [1.2, 1.0]].forEach(([px, pz]) => {
+                const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 4.5, 0.14), darkChassisMat);
+                pillar.position.set(px, 0, pz);
+                pillar.castShadow = true;
+                group.add(pillar);
+            });
+
+            // Top & Bottom Caps
+            const topCap = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.18, 2.15), darkChassisMat);
+            topCap.position.y = 2.25;
+            group.add(topCap);
+
+            const botCap = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.18, 2.15), darkChassisMat);
+            botCap.position.y = -2.25;
+            group.add(botCap);
+
+            // Translucent Tempered Glass Front Door
+            const glassDoor = new THREE.Mesh(
+                new THREE.BoxGeometry(2.25, 4.25, 0.05),
+                new THREE.MeshPhysicalMaterial({
+                    color: 0x06b6d4,
+                    transparent: true,
+                    opacity: 0.18,
+                    roughness: 0.1,
+                    metalness: 0.2
+                })
+            );
+            glassDoor.position.z = 1.02;
+            group.add(glassDoor);
+
+            // 6 High-Density SAN/NAS Storage Blades inside Rack
+            for (let b = 0; b < 6; b++) {
+                const yBlade = -1.65 + b * 0.66;
+                const bladeChassis = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.52, 1.75), brushedMetalMat);
+                bladeChassis.position.set(0, yBlade, 0);
+                group.add(bladeChassis);
+
+                // 8 Hot-Swap NVMe Drive Bays per blade with Status LEDs
+                for (let d = 0; d < 8; d++) {
+                    const xDrive = -0.84 + d * 0.24;
+                    const driveLed = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.14, 0.28, 0.05),
+                        new THREE.MeshBasicMaterial({ color: d % 2 === 0 ? 0x06b6d4 : 0x10b981 })
+                    );
+                    driveLed.position.set(xDrive, yBlade, 0.89);
+                    group.add(driveLed);
+                }
+            }
+
+            // 3 Spinning Cooling Fans on Rear / Side Exhaust
+            for (let f = 0; f < 3; f++) {
+                const fanGroup = new THREE.Group();
+                fanGroup.position.set(1.28, -1.2 + f * 1.2, 0);
+                fanGroup.rotation.y = Math.PI / 2;
+
+                const fanRing = new THREE.Mesh(
+                    new THREE.TorusGeometry(0.42, 0.05, 12, 24),
+                    new THREE.MeshBasicMaterial({ color: 0x06b6d4 })
+                );
+                fanGroup.add(fanRing);
+
+                // Fan Blades
+                const blades = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.75, 0.14, 0.04),
+                    new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+                );
+                const blades2 = blades.clone();
+                blades2.rotation.z = Math.PI / 2;
+                fanGroup.add(blades, blades2);
+
+                group.add(fanGroup);
+                animatedParts.storageFans.push(fanGroup);
+            }
+
+            // Top Security Beacon Light
+            const beaconMesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.25, 0.3, 0.28, 20),
+                new THREE.MeshBasicMaterial({ color: 0x10b981 })
+            );
+            beaconMesh.position.set(0, 2.48, 0);
+            group.add(beaconMesh);
+            animatedParts.storageBeacon = beaconMesh;
+
+            const beaconLight = new THREE.PointLight(0x10b981, 1.5, 12);
+            beaconLight.position.set(0, 2.8, 0);
+            group.add(beaconLight);
+            animatedParts.storageBeaconLight = beaconLight;
+
+            const hitbox = new THREE.Mesh(new THREE.BoxGeometry(2.7, 4.8, 2.3), new THREE.MeshBasicMaterial({ visible: false }));
+            hitbox.userData.deviceKey = key;
+            group.add(hitbox);
+            clickableObjects.push(hitbox);
+
+            scene.add(group);
+        }
+
+        // Build all 6 Models
+        buildInternetModel();
+        buildEdgeRouterModel();
+        buildFirewallModel();
+        buildCoreSwitchModel();
+        buildDmzServerModel();
+        buildEnterpriseStorageModel();
+
+        // Selection Ring Indicator on Floor
+        const selRingGeo = new THREE.RingGeometry(2.1, 2.35, 48);
+        const selRingMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide });
+        const selectionRing = new THREE.Mesh(selRingGeo, selRingMat);
+        selectionRing.rotation.x = -Math.PI / 2;
+        selectionRing.position.set(deviceCatalog.storage.pos.x, 0.12, deviceCatalog.storage.pos.z);
+        scene.add(selectionRing);
+        animatedParts.selectionRing = selectionRing;
+
+        // -------------------------------------------------------------------
+        // 5. 3D FIBER OPTIC CONNECTIONS & PATH CURVES
+        // -------------------------------------------------------------------
+        const pathCurves = {};
+
+        function createFiberConnection(id, pointsArray, colorHex) {
+            const curve = new THREE.CatmullRomCurve3(pointsArray);
+            pathCurves[id] = curve;
+
+            const tubeGeo = new THREE.TubeGeometry(curve, 32, 0.06, 8, false);
+            const tubeMat = new THREE.MeshBasicMaterial({
+                color: colorHex,
+                transparent: true,
+                opacity: 0.45
+            });
+            const tubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
+            scene.add(tubeMesh);
+        }
+
+        // Connect: Internet -> Router -> Firewall -> Switch -> Storage & DMZ
+        createFiberConnection('net_to_fw', [
+            new THREE.Vector3(-12, 1.2, 0),
+            new THREE.Vector3(-6.5, 1.2, 0),
+            new THREE.Vector3(-3.2, 1.2, 0) // Stops right at Firewall Shield outer edge
+        ], 0x38bdf8);
+
+        createFiberConnection('fw_to_storage', [
+            new THREE.Vector3(-1.2, 1.2, 0),
+            new THREE.Vector3(4.2, 1.2, 0),
+            new THREE.Vector3(7.5, 1.2, -0.8),
+            new THREE.Vector3(10.2, 1.5, -1.5)
+        ], 0x10b981);
+
+        createFiberConnection('switch_to_dmz', [
+            new THREE.Vector3(4.2, 1.2, 0),
+            new THREE.Vector3(4.2, 1.2, 6.2)
+        ], 0xf59e0b);
+
+        // -------------------------------------------------------------------
+        // 6. 3D FLOATING HTML LABELS SYNCED WITH 3D PROJECTION
+        // -------------------------------------------------------------------
+        const labelsOverlay = document.getElementById('labels-3d-overlay');
+        const labelElements = {};
+
+        Object.keys(deviceCatalog).forEach(key => {
+            const dev = deviceCatalog[key];
+            const el = document.createElement('div');
+            el.className = 'node-label-3d px-2.5 py-1 rounded-lg bg-cyber-950/85 border border-cyan-500/40 text-[11px] font-mono text-cyan-200 shadow-lg whitespace-nowrap';
+            el.innerHTML = `<i class="fa-solid ${dev.icon} text-cyan-400 mr-1.5"></i>${dev.shortLabel}`;
+            labelsOverlay.appendChild(el);
+            labelElements[key] = el;
+        });
+
+        function update3DLabels() {
+            const tempV = new THREE.Vector3();
+            Object.keys(deviceCatalog).forEach(key => {
+                const dev = deviceCatalog[key];
+                const el = labelElements[key];
+                tempV.copy(dev.pos);
+                tempV.y += (key === 'storage' ? 2.9 : 1.9);
+                tempV.project(camera);
+
+                // Hide if behind camera
+                if (tempV.z > 1) {
+                    el.style.opacity = '0';
+                } else {
+                    const x = (tempV.x * 0.5 + 0.5) * window.innerWidth;
+                    const y = (-(tempV.y * 0.5) + 0.5) * window.innerHeight;
+                    el.style.left = `${x}px`;
+                    el.style.top = `${y}px`;
+                    el.style.opacity = '0.92';
+                }
+            });
+        }
+
+        // -------------------------------------------------------------------
+        // 7. 3D PACKET & PARTICLE EXPLOSION ENGINE
+        // -------------------------------------------------------------------
+        const activePackets = [];
+        const activeParticles = [];
+
+        function spawnPacket(curve, colorHex, speed, onComplete) {
+            const geo = new THREE.SphereGeometry(0.24, 16, 16);
+            const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+            const mesh = new THREE.Mesh(geo, mat);
+
+            // Outer glow halo
+            const halo = new THREE.Mesh(
+                new THREE.SphereGeometry(0.42, 12, 12),
+                new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.35 })
+            );
+            mesh.add(halo);
+            scene.add(mesh);
+
+            activePackets.push({
+                mesh,
+                curve,
+                progress: 0,
+                speed,
+                onComplete
+            });
+        }
+
+        function spawnShieldExplosion(position, colorHex) {
+            for (let i = 0; i < 24; i++) {
+                const pMesh = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.14, 0.14, 0.14),
+                    new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 1 })
+                );
+                pMesh.position.copy(position);
+                scene.add(pMesh);
+
+                const velocity = new THREE.Vector3(
+                    (Math.random() - 0.8) * 6,
+                    (Math.random() - 0.2) * 6,
+                    (Math.random() - 0.5) * 6
+                );
+                activeParticles.push({ mesh: pMesh, velocity, life: 1.0 });
+            }
+        }
+
+        // Simulation Trigger Handler
+        function trigger3DSimulation(type) {
+            // 1. NORMAL HTTPS TRAFFIC
+            if (type === 'normal') {
+                addLog("198.51.100.42", "10.99.0.10", "HTTPS/TLS 1.3", "ALLOW", "ส่งคำขอเข้าถึงข้อมูลองค์กร (Port 443)");
+                
+                spawnPacket(pathCurves['net_to_fw'], 0x10b981, 0.018, () => {
+                    if (appState.firewallEnabled) {
+                        addLog("NGFW-01", "10.99.0.10", "DPI-PASS", "VERIFIED", "ตรวจสอบ SSL & สิทธิ์ผู้ใช้ผ่านฉลุย");
+                    }
+                    // Continue through Switch to Storage Server
+                    spawnPacket(pathCurves['fw_to_storage'], 0x10b981, 0.016, () => {
+                        appState.stats.allowed++;
+                        updateStatsUI();
+                        bumpStorageMetrics(52);
+                        const encMsg = appState.encryptionEnabled ? "เข้ารหัส AES-256-GCM" : "ไม่ได้เข้ารหัส!";
+                        addLog("ENT-SAN-CORE01", "198.51.100.42", "DATA-SYNC", "SUCCESS", `เข้าถึง Storage Server สำเร็จ (${encMsg})`);
+                        showToast("แพ็กเก็ต HTTPS เข้าถึง Storage Server ปลอดภัย!", "success");
+                    });
+                });
+            }
+
+            // 2. DDoS / PORT SCAN ATTACK
+            else if (type === 'ddos') {
+                addLog("45.33.22.119", "203.0.113.1", "TCP SYN FLOOD", "ALERT", "ตรวจพบฝูงแพ็กเก็ตโจมตี DDoS พุ่งเข้าสู่เครือข่าย!");
+                
+                for (let i = 0; i < 6; i++) {
+                    setTimeout(() => {
+                        spawnPacket(pathCurves['net_to_fw'], 0xef4444, 0.024, () => {
+                            if (appState.firewallEnabled) {
+                                // Blocked & Explodes on 3D Energy Shield!
+                                spawnShieldExplosion(new THREE.Vector3(-3.2, 1.3, (Math.random() - 0.5) * 1.4), 0xf59e0b);
+                                if (i === 0) {
+                                    appState.stats.blocked++;
+                                    updateStatsUI();
+                                    addLog("NGFW-SHIELD", "45.33.22.119", "IPS-DROP", "BLOCKED", "เกราะพลังงาน 3D Firewall สกัดกั้นการโจมตี DDoS สำเร็จ!");
+                                    showToast("เกราะ 3D Firewall สกัดกั้น DDoS แตกกระจาย!", "warning");
+                                }
+                            } else {
+                                // Firewall OFF -> Penetrates to Storage Server!
+                                spawnPacket(pathCurves['fw_to_storage'], 0xef4444, 0.022, () => {
+                                    if (i === 0) {
+                                        triggerStorageBreach("DDoS Flood ทะลุเข้าโจมตี Storage Server ทำให้ระบบล่ม (Service Unavailable)!");
+                                    }
+                                });
+                            }
+                        });
+                    }, i * 140);
+                }
+            }
+
+            // 3. SQL INJECTION / MALWARE
+            else if (type === 'malware') {
+                addLog("185.220.101.8", "10.99.0.10", "SQLi / TROJAN", "ALERT", "ตรวจพบแพ็กเก็ตมัลแวร์พยายามเจาะฐานข้อมูล Storage Server!");
+                
+                spawnPacket(pathCurves['net_to_fw'], 0xd946ef, 0.017, () => {
+                    if (appState.firewallEnabled) {
+                        spawnShieldExplosion(new THREE.Vector3(-3.2, 1.4, 0), 0xd946ef);
+                        appState.stats.blocked++;
+                        updateStatsUI();
+                        addLog("WAF / IPS", "185.220.101.8", "MALWARE-BLOCK", "BLOCKED", "ตรวจพบลายเซ็น SQL Injection ตัดการเชื่อมต่อทันที!");
+                        showToast("ระบบ IPS บล็อกมัลแวร์เจาะฐานข้อมูลสำเร็จ!", "success");
+                    } else {
+                        spawnPacket(pathCurves['fw_to_storage'], 0xd946ef, 0.018, () => {
+                            if (appState.encryptionEnabled) {
+                                appState.stats.breached++;
+                                updateStatsUI();
+                                bumpStorageMetrics(88);
+                                addLog("ENT-SAN-CORE01", "185.220.101.8", "INTRUSION", "CRITICAL", "มัลแวร์เข้าถึงตู้เซิร์ฟเวอร์ได้! แต่ข้อมูลถูกเข้ารหัส AES-256 จึงอ่านไม่ได้");
+                                showToast("เตือนภัย: มัลแวร์เข้าถึงเซิร์ฟเวอร์ แต่ AES-256 ป้องกันข้อมูลไว้ได้!", "warning");
+                            } else {
+                                triggerStorageBreach("วิกฤต! มัลแวร์เจาะตู้ Storage Server สำเร็จและขโมยข้อมูลองค์กรออกไปได้!");
+                            }
+                        });
+                    }
+                });
+            }
+        }
+
+        function triggerStorageBreach(reason) {
+            appState.isBreached = true;
+            appState.stats.breached++;
+            updateStatsUI();
+            bumpStorageMetrics(99);
+
+            // Turn Storage Beacon Red
+            if (animatedParts.storageBeacon) {
+                animatedParts.storageBeacon.material.color.setHex(0xef4444);
+                animatedParts.storageBeaconLight.color.setHex(0xef4444);
+                animatedParts.storageBeaconLight.intensity = 3.0;
+            }
+
+            const topBadge = document.getElementById('top-status-badge');
+            topBadge.className = "text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-600 text-white font-bold animate-pulse";
+            topBadge.textContent = "BREACH ALERT!";
+
+            const storageStatus = document.getElementById('storage-panel-status');
+            storageStatus.className = "px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-600 text-white animate-pulse";
+            storageStatus.textContent = "COMPROMISED";
+
+            addLog("SIEM-CRITICAL", "ENT-SAN-CORE01", "SECURITY-BREACH", "COMPROMISED", reason);
+            showToast("แจ้งเตือนวิกฤต: ตู้ Storage Server ถูกบุกรุก!", "error");
+        }
+
+        // -------------------------------------------------------------------
+        // 8. CAMERA CONTROLS, RAYCASTING & UI SYNCHRONIZATION
+        // -------------------------------------------------------------------
+        let targetCamPos = null;
+        let targetLookAt = null;
+
+        function setCameraPreset(preset) {
+            controls.autoRotate = false;
+            updateAutoRotateButton();
+
+            if (preset === 'overview') {
+                targetCamPos = new THREE.Vector3(0, 11, 21);
+                targetLookAt = new THREE.Vector3(0, 1.5, 0.5);
+            } else if (preset === 'firewall') {
+                targetCamPos = new THREE.Vector3(-1.2, 5.2, 8.5);
+                targetLookAt = new THREE.Vector3(-1.2, 1.4, 0);
+                select3DDevice('firewall', false);
+            } else if (preset === 'storage') {
+                targetCamPos = new THREE.Vector3(14.5, 5.5, 7.5);
+                targetLookAt = new THREE.Vector3(10.2, 2.2, -1.5);
+                select3DDevice('storage', false);
+            } else if (preset === 'top') {
+                targetCamPos = new THREE.Vector3(0, 24, 2);
+                targetLookAt = new THREE.Vector3(0, 0, 0.5);
+            }
+        }
+
+        function focusSelectedDevice() {
+            const dev = deviceCatalog[appState.selectedDeviceKey];
+            if (!dev) return;
+            targetCamPos = dev.cameraOffset.clone();
+            targetLookAt = dev.pos.clone();
+        }
+
+        function toggleAutoRotate() {
+            controls.autoRotate = !controls.autoRotate;
+            controls.autoRotateSpeed = 1.2;
+            updateAutoRotateButton();
+        }
+
+        function updateAutoRotateButton() {
+            const btn = document.getElementById('btn-autorotate');
+            if (controls.autoRotate) {
+                btn.classList.add('bg-cyan-500/30', 'text-cyan-300', 'border', 'border-cyan-500/40');
+            } else {
+                btn.classList.remove('bg-cyan-500/30', 'text-cyan-300', 'border', 'border-cyan-500/40');
+            }
+        }
+
+        // Click Raycasting to select 3D Models
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        let pointerDownPos = { x: 0, y: 0 };
+
+        renderer.domElement.addEventListener('pointerdown', (e) => {
+            pointerDownPos = { x: e.clientX, y: e.clientY };
+            // Cancel smooth camera transition if user manually grabs camera
+            targetCamPos = null;
+            targetLookAt = null;
+        });
+
+        renderer.domElement.addEventListener('pointerup', (e) => {
+            const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+            if (dist > 6) return; // Ignore drag events
+
+            mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(clickableObjects);
+            if (intersects.length > 0) {
+                const key = intersects[0].object.userData.deviceKey;
+                if (key) {
+                    select3DDevice(key, true);
+                }
+            }
+        });
+
+        function select3DDevice(key, zoomTo = false) {
+            const dev = deviceCatalog[key];
+            if (!dev) return;
+            appState.selectedDeviceKey = key;
+
+            // Move floor selection ring
+            if (animatedParts.selectionRing) {
+                animatedParts.selectionRing.position.set(dev.pos.x, 0.12, dev.pos.z);
+            }
+
+            // Update Right Inspector UI
+            switchRightTab('device');
+            document.getElementById('dev-title').textContent = dev.name;
+            document.getElementById('dev-zone-tag').textContent = dev.zone;
+            document.getElementById('dev-desc').textContent = dev.desc;
+            document.getElementById('dev-icon-box').innerHTML = `<i class="fa-solid ${dev.icon}"></i>`;
+
+            const specsHtml = dev.specs.map(s => `
+                <div class="flex justify-between bg-cyber-950/80 px-2.5 py-1.5 rounded-lg border border-slate-800/80">
+                    <span class="text-slate-400">${s.k}:</span>
+                    <span class="text-cyan-300">${s.v}</span>
+                </div>
+            `).join('');
+            document.getElementById('dev-specs-list').innerHTML = specsHtml;
+
+            if (zoomTo) {
+                targetCamPos = dev.cameraOffset.clone();
+                targetLookAt = dev.pos.clone();
+            }
+        }
+
+        function switchRightTab(tab) {
+            const btnDev = document.getElementById('tab-btn-device');
+            const btnSto = document.getElementById('tab-btn-storage');
+            const contentDev = document.getElementById('tab-content-device');
+            const contentSto = document.getElementById('tab-content-storage');
+
+            if (tab === 'device') {
+                btnDev.className = "py-1.5 px-2 rounded-lg bg-cyan-500/20 text-cyan-300 font-semibold transition cursor-pointer";
+                btnSto.className = "py-1.5 px-2 rounded-lg text-slate-400 hover:text-white transition cursor-pointer";
+                contentDev.classList.remove('hidden');
+                contentSto.classList.add('hidden');
+            } else {
+                btnSto.className = "py-1.5 px-2 rounded-lg bg-cyan-500/20 text-cyan-300 font-semibold transition cursor-pointer";
+                btnDev.className = "py-1.5 px-2 rounded-lg text-slate-400 hover:text-white transition cursor-pointer";
+                contentSto.classList.remove('hidden');
+                contentDev.classList.add('hidden');
+            }
+        }
+
+        // Toggle 3D Firewall Shield & AES-256 Encryption
+        function update3DDefenseState() {
+            appState.firewallEnabled = document.getElementById('toggle-firewall').checked;
+            appState.encryptionEnabled = document.getElementById('toggle-encryption').checked;
+
+            // Toggle 3D Energy Shield Visibility
+            if (animatedParts.firewallShield && animatedParts.firewallWireframe) {
+                animatedParts.firewallShield.visible = appState.firewallEnabled;
+                animatedParts.firewallWireframe.visible = appState.firewallEnabled;
+            }
+
+            addLog(
+                "ADMIN-3D",
+                "POLICY-ENGINE",
+                "CONFIG",
+                appState.firewallEnabled ? "ENABLED" : "WARNING",
+                `Firewall 3D Shield: ${appState.firewallEnabled ? 'เปิดใช้งาน' : 'ปิดใช้งาน'} | AES-256: ${appState.encryptionEnabled ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}`
+            );
+
+            // Update Vault Lock Icons
+            const lockIcons = document.querySelectorAll('.vault-lock-icon');
+            const encLabel = document.getElementById('vault-enc-label');
+            if (appState.encryptionEnabled) {
+                encLabel.textContent = "AES-256";
+                encLabel.className = "text-[10px] font-mono text-cyan-400";
+                lockIcons.forEach(ic => {
+                    ic.className = "vault-lock-icon text-emerald-400";
+                    ic.innerHTML = `<i class="fa-solid fa-lock"></i>`;
+                });
+            } else {
+                encLabel.textContent = "EXPOSED!";
+                encLabel.className = "text-[10px] font-mono text-rose-400";
+                lockIcons.forEach(ic => {
+                    ic.className = "vault-lock-icon text-rose-400";
+                    ic.innerHTML = `<i class="fa-solid fa-lock-open"></i>`;
+                });
+            }
+
+            // Reset Breach Alert if defenses restored
+            if (appState.firewallEnabled && appState.encryptionEnabled && appState.isBreached) {
+                appState.isBreached = false;
+                if (animatedParts.storageBeacon) {
+                    animatedParts.storageBeacon.material.color.setHex(0x10b981);
+                    animatedParts.storageBeaconLight.color.setHex(0x10b981);
+                    animatedParts.storageBeaconLight.intensity = 1.5;
+                }
+                const topBadge = document.getElementById('top-status-badge');
+                topBadge.className = "text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-bold";
+                topBadge.textContent = "SECURE";
+
+                const storageStatus = document.getElementById('storage-panel-status');
+                storageStatus.className = "px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40";
+                storageStatus.textContent = "PROTECTED";
+            }
+        }
+
+        function updateStatsUI() {
+            document.getElementById('stat-allowed').textContent = appState.stats.allowed;
+            document.getElementById('stat-blocked').textContent = appState.stats.blocked;
+            document.getElementById('stat-breached').textContent = appState.stats.breached;
+        }
+
+        function bumpStorageMetrics(load) {
+            const bar = document.getElementById('storage-io-bar');
+            const text = document.getElementById('storage-io-text');
+            bar.style.width = `${load}%`;
+            if (load > 80) {
+                bar.className = "bg-rose-500 h-1.5 rounded-full transition-all duration-300";
+                text.className = "font-mono text-rose-400";
+                text.textContent = `${load}% (8,900 RPM!)`;
+            } else {
+                bar.className = "bg-cyan-400 h-1.5 rounded-full transition-all duration-300";
+                text.className = "font-mono text-cyan-300";
+                text.textContent = `${load}% (5,600 RPM)`;
+            }
+            setTimeout(() => {
+                bar.style.width = "24%";
+                bar.className = "bg-emerald-500 h-1.5 rounded-full transition-all duration-300";
+                text.className = "font-mono text-emerald-400";
+                text.textContent = "24% (4,200 RPM)";
+            }, 2500);
+        }
+
+        // -------------------------------------------------------------------
+        // 9. MAIN 3D RENDER & ANIMATION LOOP
+        // -------------------------------------------------------------------
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const elapsed = clock.getElapsedTime();
+
+            // 1. Rotate Internet Gateway Rings
+            if (animatedParts.internetCore) {
+                animatedParts.internetCore.rotation.y += 0.015;
+                animatedParts.internetRing1.rotation.z += 0.02;
+                animatedParts.internetRing2.rotation.x -= 0.018;
+            }
+
+            // 2. Pulse Firewall 3D Energy Shield
+            if (animatedParts.firewallWireframe && appState.firewallEnabled) {
+                animatedParts.firewallWireframe.rotation.y -= 0.008;
+                animatedParts.firewallShield.material.opacity = 0.18 + Math.sin(elapsed * 3) * 0.06;
+            }
+
+            // 3. Spin Storage Server Cooling Fans
+            animatedParts.storageFans.forEach((fan, idx) => {
+                fan.children[1].rotation.z += (appState.isBreached ? 0.35 : 0.14);
+                fan.children[2].rotation.z += (appState.isBreached ? 0.35 : 0.14);
+            });
+
+            // 4. Blink Core Switch LEDs randomly
+            if (Math.random() < 0.25 && animatedParts.switchLeds.length > 0) {
+                const randLed = animatedParts.switchLeds[Math.floor(Math.random() * animatedParts.switchLeds.length)];
+                randLed.visible = !randLed.visible;
+            }
+
+            // 5. Pulse Selection Ring
+            if (animatedParts.selectionRing) {
+                const s = 1 + Math.sin(elapsed * 4) * 0.05;
+                animatedParts.selectionRing.scale.set(s, s, 1);
+            }
+
+            // 6. Move Active 3D Packets along Curves
+            for (let i = activePackets.length - 1; i >= 0; i--) {
+                const p = activePackets[i];
+                p.progress += p.speed;
+                if (p.progress >= 1) {
+                    scene.remove(p.mesh);
+                    activePackets.splice(i, 1);
+                    if (p.onComplete) p.onComplete();
+                } else {
+                    const pt = p.curve.getPointAt(p.progress);
+                    p.mesh.position.copy(pt);
+                }
+            }
+
+            // 7. Update Shield Explosion Particles
+            for (let i = activeParticles.length - 1; i >= 0; i--) {
+                const part = activeParticles[i];
+                part.life -= 0.035;
+                if (part.life <= 0) {
+                    scene.remove(part.mesh);
+                    activeParticles.splice(i, 1);
+                } else {
+                    part.mesh.position.addScaledVector(part.velocity, 0.03);
+                    part.mesh.rotation.x += 0.1;
+                    part.mesh.rotation.y += 0.1;
+                    part.mesh.material.opacity = part.life;
+                }
+            }
+
+            // 8. Smooth Camera Preset Lerp
+            if (targetCamPos && targetLookAt) {
+                camera.position.lerp(targetCamPos, 0.07);
+                controls.target.lerp(targetLookAt, 0.07);
+                if (camera.position.distanceTo(targetCamPos) < 0.1) {
+                    targetCamPos = null;
+                    targetLookAt = null;
+                }
+            }
+
+            controls.update();
+            update3DLabels();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Start 3D Loop on Window Load
+        window.onload = function() {
+            select3DDevice('storage', false);
+            animate();
+        };
+
+        // -------------------------------------------------------------------
+        // 10. LOGS, TOAST & SELF-DOWNLOAD HTML
+        // -------------------------------------------------------------------
+        function addLog(src, dst, proto, action, msg) {
+            const consoleEl = document.getElementById('log-console');
+            const now = new Date();
+            const timeStr = now.toTimeString().split(' ')[0];
+
+            let badgeClass = "bg-cyan-950 text-cyan-400";
+            if (["ALLOW", "SUCCESS", "VERIFIED", "ENABLED"].includes(action)) {
+                badgeClass = "bg-emerald-950 text-emerald-400 border border-emerald-700/50";
+            } else if (action === "BLOCKED") {
+                badgeClass = "bg-amber-950 text-amber-400 border border-amber-700/50";
+            } else if (["ALERT", "WARNING", "CRITICAL", "COMPROMISED"].includes(action)) {
+                badgeClass = "bg-rose-950 text-rose-400 border border-rose-700/50";
+            }
+
+            const row = document.createElement('div');
+            row.className = "flex flex-wrap sm:flex-nowrap items-center gap-2 text-slate-300 border-b border-slate-900/80 pb-1";
+            row.innerHTML = `
+                <span class="text-slate-500 shrink-0">[${timeStr}]</span>
+                <span class="px-1.5 py-0.2 rounded text-[9px] font-bold shrink-0 ${badgeClass}">${action}</span>
+                <span class="text-cyan-400 shrink-0">${src} → ${dst}</span>
+                <span class="text-slate-500 shrink-0">[${proto}]</span>
+                <span class="text-slate-200 truncate">${msg}</span>
+            `;
+            consoleEl.prepend(row);
+        }
+
+        function clearLogs() {
+            document.getElementById('log-console').innerHTML = '';
+            showToast("ล้างบันทึก SIEM Log เรียบร้อยแล้ว", "success");
+        }
+
+        let toastTimer;
+        function showToast(msg, type = "success") {
+            const box = document.getElementById('toast-box');
+            const icon = document.getElementById('toast-icon');
+            const text = document.getElementById('toast-msg');
+
+            text.textContent = msg;
+            if (type === "success") {
+                icon.className = "fa-solid fa-circle-check text-emerald-400 text-base";
+            } else if (type === "warning") {
+                icon.className = "fa-solid fa-shield-halved text-amber-400 text-base";
+            } else {
+                icon.className = "fa-solid fa-triangle-exclamation text-rose-500 text-base";
+            }
+
+            box.classList.remove('-translate-y-24', 'opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.classList.add('-translate-y-24', 'opacity-0');
+            }, 3200);
+        }
+
+        function downloadSelfHTML() {
+            try {
+                const htmlContent = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+                const blob = new Blob([htmlContent], { type: "text/html;charset=utf-8" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "NetShield-Enterprise-3D.html";
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showToast("ดาวน์โหลดไฟล์ NetShield-Enterprise-3D.html เรียบร้อยแล้ว!", "success");
+            } catch (err) {
+                showToast("ไม่สามารถดาวน์โหลดไฟล์ได้ในโหมดนี้", "error");
+            }
+        }
+    </script>
+</body>
+</html>
